@@ -1,0 +1,1 @@
+ALTER TABLE apps ADD COLUMN tag VARCHAR(20) NULL AFTER icon_path;

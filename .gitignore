@@ -1,0 +1,12 @@
+/vendor/
+/.env
+/storage/logs/*.log
+/storage/cache/*
+!/storage/cache/htmlpurifier
+/storage/cache/htmlpurifier/*
+!/storage/cache/htmlpurifier/.gitkeep
+/public/assets/uploads/*
+!/public/assets/uploads/.gitkeep
+!/public/assets/uploads/.htaccess
+.DS_Store
+composer.phar

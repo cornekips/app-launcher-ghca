@@ -1,0 +1,1 @@
+ALTER TABLE admins MODIFY COLUMN totp_secret VARCHAR(255) NULL;

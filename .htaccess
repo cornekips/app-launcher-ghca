@@ -1,0 +1,4 @@
+# Defense-in-depth only: this file matters solely if the web server's
+# document root is misconfigured to the project root instead of /public.
+# In Plesk, the Document Root MUST be set to the /public folder — see DEPLOYMENT.md.
+Require all denied
