@@ -26,6 +26,15 @@ if [ -z "$PHP_CMD" ]; then
 fi
 if [ -z "$PHP_CMD" ]; then
   echo "ERROR: php not found (checked PATH and /opt/plesk/php/*/bin/php)." >&2
+  {
+    echo "--- diagnostics ---"
+    echo "user: $(id -un 2>&1) | shell: $SHELL | HOME: ${HOME:-unset}"
+    echo "cwd: $(pwd)"
+    for d in /opt/plesk/php /usr/bin /usr/local/bin /opt; do
+      echo "[$d] $(ls "$d" 2>&1 | tr '\n' ' ' | cut -c1-300)"
+    done
+    echo "php-ish files: $(ls -d /usr/bin/php* /usr/local/bin/php* /opt/plesk/php/*/bin/php* /opt/cpanel/*/root/usr/bin/php* 2>/dev/null | tr '\n' ' ')"
+  } >&2
   exit 1
 fi
 php() { "$PHP_CMD" "$@"; }
