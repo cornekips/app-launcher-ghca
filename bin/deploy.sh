@@ -14,11 +14,22 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-if ! command -v php >/dev/null 2>&1; then
-  echo "ERROR: php not found in PATH." >&2
+# Locate PHP: honour PHP_BIN, then PATH, then the newest Plesk-provided PHP (>= 8.1 is required).
+PHP_CMD="${PHP_BIN:-}"
+if [ -z "$PHP_CMD" ] && command -v php >/dev/null 2>&1; then
+  PHP_CMD="$(command -v php)"
+fi
+if [ -z "$PHP_CMD" ]; then
+  for candidate in /opt/plesk/php/*/bin/php; do
+    [ -x "$candidate" ] && PHP_CMD="$candidate"   # glob is sorted, so the last match is the newest
+  done
+fi
+if [ -z "$PHP_CMD" ]; then
+  echo "ERROR: php not found (checked PATH and /opt/plesk/php/*/bin/php)." >&2
   exit 1
 fi
-echo "PHP $(php -r 'echo PHP_VERSION;')"
+php() { "$PHP_CMD" "$@"; }
+echo "PHP $(php -r 'echo PHP_VERSION;') ($PHP_CMD)"
 
 # --- Dependencies: only reinstall when composer.lock changed since the last install ---
 LOCK_HASH="$(php -r 'echo md5_file("composer.lock");')"
