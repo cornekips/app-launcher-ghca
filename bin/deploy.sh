@@ -14,27 +14,50 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-COMPOSER=()
-if command -v composer >/dev/null 2>&1; then
-  COMPOSER=(composer)
-else
-  # Plesk ships Composer as a .phar rather than a command on PATH.
-  for phar in /usr/lib64/plesk-9.0/composer.phar /usr/lib/plesk-9.0/composer.phar \
-              /opt/psa/var/modules/composer/composer.phar /usr/local/bin/composer.phar "$HOME/composer.phar"; do
-    if [ -f "$phar" ]; then
-      COMPOSER=(php "$phar")
-      break
-    fi
-  done
-fi
-
-if [ "${#COMPOSER[@]}" -eq 0 ]; then
-  echo "ERROR: Composer not found (looked on PATH and in the Plesk folders)." >&2
+if ! command -v php >/dev/null 2>&1; then
+  echo "ERROR: php not found in PATH." >&2
   exit 1
 fi
-echo "Using: ${COMPOSER[*]} (php $(php -r 'echo PHP_VERSION;'))"
+echo "PHP $(php -r 'echo PHP_VERSION;')"
 
-"${COMPOSER[@]}" install --no-dev --optimize-autoloader --no-interaction
+# --- Dependencies: only reinstall when composer.lock changed since the last install ---
+LOCK_HASH="$(php -r 'echo md5_file("composer.lock");')"
+INSTALLED_HASH=""
+if [ -f vendor/.composer-lock-hash ]; then
+  INSTALLED_HASH="$(cat vendor/.composer-lock-hash)"
+elif [ -f vendor/autoload.php ]; then
+  # First automated deploy on a server that was set up by hand: adopt the existing vendor/.
+  echo "$LOCK_HASH" > vendor/.composer-lock-hash
+  INSTALLED_HASH="$LOCK_HASH"
+fi
+
+if [ -f vendor/autoload.php ] && [ "$LOCK_HASH" = "$INSTALLED_HASH" ]; then
+  echo "composer.lock unchanged; skipping composer install."
+else
+  COMPOSER=()
+  if command -v composer >/dev/null 2>&1; then
+    COMPOSER=(composer)
+  else
+    # Plesk ships Composer as a .phar rather than a command on PATH.
+    for phar in /usr/lib64/plesk-9.0/composer.phar /usr/lib/plesk-9.0/composer.phar \
+                /opt/psa/var/modules/composer/composer.phar /usr/local/bin/composer.phar "$HOME/composer.phar"; do
+      if [ -f "$phar" ]; then
+        COMPOSER=(php "$phar")
+        break
+      fi
+    done
+  fi
+
+  if [ "${#COMPOSER[@]}" -eq 0 ]; then
+    echo "ERROR: dependencies need installing (composer.lock changed or vendor/ missing) but Composer was not found." >&2
+    echo "Install them via Plesk's PHP Composer page, then re-run the deployment." >&2
+    exit 1
+  fi
+  echo "Using: ${COMPOSER[*]}"
+  "${COMPOSER[@]}" install --no-dev --optimize-autoloader --no-interaction
+  echo "$LOCK_HASH" > vendor/.composer-lock-hash
+fi
+
 php bin/migrate.php
 mkdir -p storage/logs storage/cache/htmlpurifier public/assets/uploads
 echo "Deploy complete."
