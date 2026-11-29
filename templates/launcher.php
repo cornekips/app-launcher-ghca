@@ -19,23 +19,30 @@
                 <img class="brand__mark" src="<?= h(asset_url('/assets/img/logo.png')) ?>" alt="GHCA Systems">
                 <span class="brand__name">GHCA Systems</span>
             </div>
+            <?php if (!empty($apps)): ?>
+                <div class="search-box">
+                    <input type="search" id="app-search" placeholder="Search applications..." aria-label="Search applications">
+                </div>
+            <?php endif; ?>
         </header>
 
-        <h1 class="launcher__title">Your applications</h1>
-        <p class="launcher__subtitle">Select an application to get started.</p>
+        <h1 class="launcher__title" id="greeting">Welcome</h1>
+        <p class="launcher__subtitle" id="greeting-sub">Select an application to get started.</p>
 
-        <?php if (!empty($apps)): ?>
-            <div class="search-box">
-                <input type="search" id="app-search" placeholder="Search applications..." aria-label="Search applications">
-            </div>
-        <?php endif; ?>
+        <section class="launcher__section" id="recent" aria-labelledby="recent-heading" hidden>
+            <h2 class="section-title" id="recent-heading">Recently used</h2>
+            <div class="recent-list" id="recent-list"></div>
+        </section>
 
         <?php if (empty($apps)): ?>
             <p class="empty-state">No applications have been published yet. Please check back soon.</p>
         <?php else: ?>
-            <div class="app-grid" id="app-grid">
+            <h2 class="section-title" id="all-heading">All applications</h2>
+            <div class="app-grid" id="app-grid" aria-labelledby="all-heading">
                 <?php foreach ($apps as $app): ?>
                     <a class="app-tile"
+                       data-id="<?= (int) $app['id'] ?>"
+                       data-tag="<?= h((string) ($app['tag'] ?? '')) ?>"
                        data-name="<?= h(mb_strtolower($app['name'])) ?>"
                        href="<?= h($app['url']) ?>"
                        <?= !empty($app['open_in_new_tab']) && \Ghca\Platforms\Core\AppUrl::isWebUrl((string) $app['url']) ? 'target="_blank" rel="noopener noreferrer"' : '' ?>>
