@@ -1,11 +1,21 @@
 name: Deploy release to Plesk
 
-# Fires when a GitHub Release is published. It points the `production`
-# branch (the branch Plesk tracks) at the release tag, then pings Plesk's
-# Git webhook so Plesk pulls the new files.
+# Two ways to run this:
+#  1. Actions > "Deploy release to Plesk" > Run workflow, type a version (e.g. v0.1.0).
+#     It creates the GitHub Release from main, then deploys it.
+#  2. Publish a GitHub Release by hand in the GitHub UI; it deploys that tag.
+#
+# Deploying = point the `production` branch (the branch Plesk tracks) at the
+# release commit, then ping Plesk's Git webhook so Plesk pulls the new files.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New release version, e.g. v0.1.0 (a release is created from main)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -18,12 +28,32 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Check version input
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like v1.2.3"; exit 1
+          fi
+          if [ "${{ github.ref_name }}" != "main" ]; then
+            echo "::error::Run this workflow from the main branch"; exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || 'main' }}
           fetch-depth: 0
 
-      - name: Point production branch at the release tag
+      - name: Create the GitHub Release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "$VERSION" --target "$(git rev-parse HEAD)" --title "$VERSION" --generate-notes
+
+      - name: Point production branch at this release
         run: git push --force origin "HEAD:refs/heads/production"
 
       - name: Trigger Plesk pull
@@ -33,11 +63,13 @@ jobs:
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           if [ -z "$PLESK_WEBHOOK_URL" ]; then
-            echo "::error::Secret PLESK_WEBHOOK_URL is not set"; exit 1
+            echo "::warning::PLESK_WEBHOOK_URL is not set. The production branch is updated; click 'Pull now' in Plesk."
+            exit 0
           fi
           # Optional Cloudflare Access service token (only sent when both secrets exist).
           HEADERS=()
           if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
             HEADERS+=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")
           fi
-          curl --fail --silent --show-error --max-time 60 "${HEADERS[@]}" -X POST "$PLESK_WEBHOOK_URL"
+          curl --fail --silent --show-error --max-time 60 "${HEADERS[@]}" -X POST "$PLESK_WEBHOOK_URL" \
+            || { echo "::warning::Plesk webhook call failed (Cloudflare block?). production is updated; click 'Pull now' in Plesk."; exit 0; }

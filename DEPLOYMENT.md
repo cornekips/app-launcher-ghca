@@ -134,7 +134,12 @@ deployments do not overwrite them.
 
 ### After each release
 
-1. Publish the GitHub Release (from `main`). Plesk pulls the files within seconds.
+0. To release: **GitHub > Actions > Deploy release to Plesk > Run workflow**
+   (branch `main`), enter a version such as `v0.1.0`. This creates the Release
+   and updates `production`. (Publishing a Release by hand in the GitHub UI does
+   the same.) If the webhook is not set up or is blocked, the run shows a
+   warning; click **Pull now** in Plesk.
+1. Plesk pulls the files within seconds of the webhook (or when you click Pull now).
 2. If the release adds a new file in `database/migrations/`, click **Run Now**
    on the migrate task. The output should list the migration(s) applied. It is
    safe to run any time: with nothing new it prints "Nothing to migrate".
