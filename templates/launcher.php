@@ -38,7 +38,7 @@
                     <a class="app-tile"
                        data-name="<?= h(mb_strtolower($app['name'])) ?>"
                        href="<?= h($app['url']) ?>"
-                       <?= !empty($app['open_in_new_tab']) ? 'target="_blank" rel="noopener noreferrer"' : '' ?>>
+                       <?= !empty($app['open_in_new_tab']) && \Ghca\Platforms\Core\AppUrl::isWebUrl((string) $app['url']) ? 'target="_blank" rel="noopener noreferrer"' : '' ?>>
                         <?php if ($tagLabel = app_tag_label($app['tag'] ?? null)): ?>
                             <span class="tag-badge tag-badge--<?= h($app['tag']) ?>"><?= h($tagLabel) ?></span>
                         <?php endif; ?>

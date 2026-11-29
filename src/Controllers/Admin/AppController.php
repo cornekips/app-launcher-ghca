@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ghca\Platforms\Controllers\Admin;
 
 use Ghca\Platforms\Auth\AdminAuth;
+use Ghca\Platforms\Core\AppUrl;
 use Ghca\Platforms\Core\ImageUploader;
 use Ghca\Platforms\Core\Security;
 use Ghca\Platforms\Core\View;
@@ -178,8 +179,8 @@ final class AppController
             return [[], 'Application name is required and must be under 100 characters.'];
         }
 
-        if (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('#^https?://#i', $url)) {
-            return [[], 'Please provide a valid application URL starting with http:// or https://.'];
+        if (!AppUrl::isValid($url)) {
+            return [[], 'Please provide a valid application URL: http:// or https:// for web apps, or an approved desktop app link such as claude://claude.ai/new.'];
         }
 
         if (!in_array($tag, ['', 'new', 'beta', 'alpha', 'coming_soon'], true)) {
@@ -192,7 +193,7 @@ final class AppController
             'tag' => $tag !== '' ? $tag : null,
             'sort_order' => $sortOrder,
             'is_active' => $isActive,
-            'open_in_new_tab' => $openInNewTab,
+            'open_in_new_tab' => $openInNewTab && AppUrl::isWebUrl($url),
         ], null];
     }
 

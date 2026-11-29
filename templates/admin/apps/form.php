@@ -19,6 +19,8 @@ require __DIR__ . '/../partials/header.php';
     <label for="url">URL</label>
     <input type="url" id="url" name="url" maxlength="2048" required placeholder="https://"
            value="<?= h($app['url'] ?? '') ?>">
+    <p class="form-hint">Web apps use <code>https://</code>. Desktop apps can use an approved link such as
+        <code>claude://claude.ai/new</code>, <code>slack://open</code> or <code>msteams://</code>.</p>
 
     <label for="icon">Icon (PNG, JPEG or WEBP, max 2&nbsp;MB)</label>
     <?php if (!empty($app['icon_path'])): ?>
