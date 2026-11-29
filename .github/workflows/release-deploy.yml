@@ -2,7 +2,7 @@ name: Deploy release to Plesk
 
 # Fires when a GitHub Release is published. It points the `production`
 # branch (the branch Plesk tracks) at the release tag, then pings Plesk's
-# Git webhook so Plesk pulls and runs bin/deploy.sh.
+# Git webhook so Plesk pulls the new files.
 on:
   release:
     types: [published]
@@ -29,8 +29,15 @@ jobs:
       - name: Trigger Plesk pull
         env:
           PLESK_WEBHOOK_URL: ${{ secrets.PLESK_WEBHOOK_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: |
           if [ -z "$PLESK_WEBHOOK_URL" ]; then
             echo "::error::Secret PLESK_WEBHOOK_URL is not set"; exit 1
           fi
-          curl --fail --silent --show-error --max-time 60 -X POST "$PLESK_WEBHOOK_URL"
+          # Optional Cloudflare Access service token (only sent when both secrets exist).
+          HEADERS=()
+          if [ -n "$CF_ACCESS_CLIENT_ID" ] && [ -n "$CF_ACCESS_CLIENT_SECRET" ]; then
+            HEADERS+=(-H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET")
+          fi
+          curl --fail --silent --show-error --max-time 60 "${HEADERS[@]}" -X POST "$PLESK_WEBHOOK_URL"

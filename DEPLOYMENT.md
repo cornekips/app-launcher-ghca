@@ -107,23 +107,69 @@ Everything else can remain read-only for the web server user.
 
 ## Automated deployment from GitHub Releases
 
-Publishing a GitHub Release runs `.github/workflows/release-deploy.yml`, which
-points the `production` branch at the release tag and calls Plesk's Git
-webhook. Plesk then pulls `production` and runs `bash bin/deploy.sh`
-(`composer install --no-dev`, then `php bin/migrate.php`).
+Publishing a GitHub Release runs `.github/workflows/release-deploy.yml`. It
+points the `production` branch at the release tag, then calls Plesk's Git
+webhook. Plesk pulls `production` into `/httpdocs` (files only), and you then
+apply any new database migrations (see "After each release").
 
-One-time Plesk setup:
+### One-time Plesk setup
 
 1. **Websites & Domains > apps.ghca.com.au > Git > Add Repository > Remote Git
    hosting**. Repository URL: `git@github.com:cornekips/app-launcher-ghca.git`.
 2. Copy the public SSH key Plesk shows and add it in GitHub under
    **Repo > Settings > Deploy keys** (read-only).
-3. Set the branch to `production`, deployment mode to **Automatic**, and the
-   deployment path to `/httpdocs`.
-4. In **Additional deployment actions** enter: `bash bin/deploy.sh`
-5. Copy Plesk's **Webhook URL** and save it in GitHub under
+3. Branch `production`, deployment mode **Automatic**, deployment directory
+   `/httpdocs` (NOT `/httpdocs/public`; the document root stays
+   `httpdocs/public`). Leave **Enable post deployment actions** unticked: Plesk
+   runs those in a restricted shell without PHP.
+4. Copy Plesk's **Webhook URL** and save it in GitHub under
    **Repo > Settings > Secrets and variables > Actions** as `PLESK_WEBHOOK_URL`.
-6. Create `.env` on the server from `.env.example` (it is never in Git).
+5. Create `.env` on the server from `.env.example` (it is never in Git).
+6. **Scheduled Tasks > Add Task**: type **Run a PHP script**, script path
+   `/var/www/vhosts/apps.ghca.com.au/httpdocs/bin/migrate.php`, PHP 8.4.
+   Leave it without a regular schedule; you run it with **Run Now** (below).
 
-User-uploaded images in `public/assets/uploads/` are git-ignored, so deployments
-do not overwrite them.
+User-uploaded images in `public/assets/uploads/` are git-ignored, so
+deployments do not overwrite them.
+
+### After each release
+
+1. Publish the GitHub Release (from `main`). Plesk pulls the files within seconds.
+2. If the release adds a new file in `database/migrations/`, click **Run Now**
+   on the migrate task. The output should list the migration(s) applied. It is
+   safe to run any time: with nothing new it prints "Nothing to migrate".
+3. If `composer.lock` changed, press **Install** on the site's PHP Composer page.
+   Dependencies are never reinstalled automatically.
+4. Check https://apps.ghca.com.au loads.
+
+### Cloudflare (Access / bot challenge) and the webhook
+
+If the Plesk panel hostname is behind Cloudflare Access or a managed
+challenge, GitHub's request to the webhook is blocked. Either:
+
+- **Bypass for the webhook only (simplest):** add a Cloudflare WAF custom rule
+  with action **Skip** (all remaining custom rules, managed rules and bot
+  protection) for the exact path `/modules/git/public/web-hook.php`, and an
+  Access policy with action **Bypass** for that same path. The webhook URL
+  contains a secret token that Plesk checks.
+- **Service token (stricter):** create a Cloudflare Access service token and
+  save it as the GitHub secrets `CF_ACCESS_CLIENT_ID` and
+  `CF_ACCESS_CLIENT_SECRET`. The workflow sends them as the
+  `CF-Access-Client-Id` / `CF-Access-Client-Secret` headers. A WAF Skip rule is
+  still needed if a bot challenge applies.
+- **No automation:** skip the webhook, and click **Pull now** in Plesk after
+  each release (the workflow then fails at the webhook step but `production` is
+  still updated).
+
+## Ongoing maintenance
+
+- **Updates**: publish a release; Plesk pulls the files; run the migrate task
+  if the release adds migrations (see "After each release").
+- **Backups**: back up the database (Plesk's built-in DB backup) and
+  `public/assets/uploads/` regularly; `.env` should be backed up securely
+  and separately (it contains credentials).
+- **Dependency updates**: periodically run `composer outdated` and `composer
+  update` in a staging environment, commit the new `composer.lock`, release,
+  then press **Install** on the Plesk PHP Composer page.
+- **Log rotation**: `storage/logs/app.log` grows over time; configure
+  logrotate or rotate manually per your retention policy (see SECURITY.md).
