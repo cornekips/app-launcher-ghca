@@ -424,3 +424,13 @@ code {
 .tag-badge--coming_soon {
   background: #334155;
 }
+
+.form-hint {
+    margin: 0.35rem 0 1rem;
+    font-size: 0.85rem;
+    color: #5b6470;
+}
+
+.form-hint code {
+    font-size: 0.85em;
+}
