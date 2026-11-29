@@ -14,14 +14,25 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+COMPOSER=()
 if command -v composer >/dev/null 2>&1; then
   COMPOSER=(composer)
-elif command -v plesk >/dev/null 2>&1; then
-  COMPOSER=(plesk bin composer)
 else
-  echo "ERROR: neither 'composer' nor 'plesk' found in PATH." >&2
+  # Plesk ships Composer as a .phar rather than a command on PATH.
+  for phar in /usr/lib64/plesk-9.0/composer.phar /usr/lib/plesk-9.0/composer.phar \
+              /opt/psa/var/modules/composer/composer.phar /usr/local/bin/composer.phar "$HOME/composer.phar"; do
+    if [ -f "$phar" ]; then
+      COMPOSER=(php "$phar")
+      break
+    fi
+  done
+fi
+
+if [ "${#COMPOSER[@]}" -eq 0 ]; then
+  echo "ERROR: Composer not found (looked on PATH and in the Plesk folders)." >&2
   exit 1
 fi
+echo "Using: ${COMPOSER[*]} (php $(php -r 'echo PHP_VERSION;'))"
 
 "${COMPOSER[@]}" install --no-dev --optimize-autoloader --no-interaction
 php bin/migrate.php
