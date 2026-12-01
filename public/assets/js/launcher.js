@@ -135,7 +135,7 @@
     recentSection.hidden = shown === 0 || (input && input.value.trim() !== '');
     if (greetingSub) {
       greetingSub.textContent = shown > 0
-        ? 'Pick up where you left off, or find something new.'
+        ? 'Pick up where you left off.'
         : 'Select an application to get started.';
     }
   }

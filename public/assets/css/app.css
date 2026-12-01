@@ -42,6 +42,15 @@ a {
   min-width: 0;
   padding: 32px 44px;
   overflow-y: auto;
+  /* Keep the content centred in a readable column on ultra-wide screens. */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.launcher__apps > * {
+  width: 100%;
+  max-width: 1800px;
 }
 
 .launcher__header {
@@ -283,7 +292,7 @@ a {
 }
 
 .launcher__comms {
-  flex: 0 0 30%;
+  flex: 0 0 clamp(380px, 30%, max(520px, min(20vw, 760px)));
   background: linear-gradient(160deg, var(--color-primary-dark) 0%, var(--color-primary) 55%, var(--color-accent) 100%);
   color: #fff;
   padding: 32px 28px;
@@ -338,6 +347,284 @@ a {
   padding-top: 12px;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Greeting row with the weather banner ---------------------------------- */
+
+.hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 24px;
+  margin: 0 0 26px;
+}
+
+.hero-row__greet {
+  flex: 0 0 240px;
+}
+
+.hero-row__greet .launcher__subtitle {
+  margin-bottom: 0;
+}
+
+.hero-row__weather {
+  flex: 1 1 440px;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.weather-sprite {
+  position: absolute;
+}
+
+/* The banner scales with the width it is given (container queries), so it stays beside
+   the greeting on laptops and only moves under it on phones and small tablets. */
+.weather {
+  --pad: 10px 12px;
+  --gap: 10px 12px;
+  --icon: 34px;
+  --temp: 26px;
+  --temp-low: 11px;
+  --sum-title: 14px;
+  --sum-text: 12px;
+  --part-pad: 6px 8px;
+  --part-time: 10.5px;
+  --part-temp: 14px;
+  --part-rain: 10px;
+  --part-icon: 18px;
+  --part-gap: 6px;
+  --basis: 360px;
+  --radius: 12px;
+  --summary-display: none;
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap);
+  padding: var(--pad);
+  border-radius: var(--radius);
+  color: #fff;
+  background: linear-gradient(160deg, var(--color-primary-dark) 0%, var(--color-primary) 60%, var(--color-accent) 130%);
+}
+
+@container (min-width: 560px) {
+  .weather {
+    --pad: 10px 14px;
+    --gap: 12px 16px;
+    --icon: 46px;
+    --temp: 30px;
+    --temp-low: 13px;
+    --part-pad: 8px 10px;
+    --part-time: 11.5px;
+    --part-temp: 16px;
+    --part-rain: 11px;
+    --part-icon: 21px;
+    --part-gap: 8px;
+    --basis: 330px;
+    --radius: 14px;
+  }
+}
+
+@container (min-width: 700px) {
+  .weather {
+    --basis: 380px;
+    --summary-display: block;
+  }
+}
+
+@container (min-width: 820px) {
+  .weather {
+    --pad: 18px 22px;
+    --gap: 18px 22px;
+    --icon: 58px;
+    --temp: 42px;
+    --temp-low: 17px;
+    --sum-title: 20px;
+    --sum-text: 14px;
+    --part-pad: 12px 14px;
+    --part-time: 14px;
+    --part-temp: 22px;
+    --part-rain: 13px;
+    --part-icon: 34px;
+    --part-gap: 12px;
+    --basis: 500px;
+    --radius: 18px;
+  }
+}
+
+@container (min-width: 1100px) {
+  .weather {
+    --pad: 22px 28px;
+    --gap: 22px 28px;
+    --icon: 72px;
+    --temp: 52px;
+    --temp-low: 20px;
+    --sum-title: 24px;
+    --sum-text: 16px;
+    --part-pad: 15px 18px;
+    --part-time: 17px;
+    --part-temp: 28px;
+    --part-rain: 15px;
+    --part-icon: 42px;
+    --part-gap: 14px;
+    --basis: 600px;
+    --radius: 20px;
+  }
+}
+
+.weather__main {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--icon) * 0.25);
+  flex: 0 0 auto;
+}
+
+.weather__icon {
+  display: block;
+  width: var(--icon);
+  height: var(--icon);
+}
+
+.weather__temp b {
+  display: block;
+  font-size: var(--temp);
+  line-height: 1;
+}
+
+.weather__temp > span {
+  font-size: var(--temp-low);
+  opacity: 0.85;
+}
+
+.weather__summary {
+  display: var(--summary-display);
+  max-width: calc(var(--sum-title) * 10);
+}
+
+.weather__summary b {
+  display: block;
+  font-size: var(--sum-title);
+  line-height: 1.2;
+}
+
+.weather__summary span {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--sum-text);
+  opacity: 0.85;
+}
+
+.weather__parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 var(--basis);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--part-gap);
+}
+
+.weather-part {
+  min-width: 0;
+  column-gap: 6px;
+  padding: var(--part-pad);
+  border-radius: calc(var(--radius) * 0.75);
+  background: rgba(255, 255, 255, 0.16);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 2px;
+  align-items: center;
+}
+
+.weather-part__time {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: var(--part-time);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.weather-part .weather__icon {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: var(--part-icon);
+  height: var(--part-icon);
+}
+
+.weather-part__temp {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 2px;
+  font-size: var(--part-temp);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.weather-part__rain {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  font-size: var(--part-rain);
+  opacity: 0.92;
+  white-space: nowrap;
+}
+
+.weather-note {
+  margin: 6px 4px 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-align: right;
+}
+
+.weather-note a {
+  color: inherit;
+}
+
+@media (min-width: 2400px) {
+  .launcher__title {
+    font-size: 38px;
+  }
+
+  .launcher__subtitle {
+    font-size: 18px;
+  }
+
+  .hero-row__greet {
+    flex-basis: 320px;
+  }
+
+  .launcher__comms {
+    padding: 48px 40px;
+    gap: 28px;
+  }
+
+  .comms__card {
+    padding: 36px 34px;
+  }
+
+  .comms__content {
+    font-size: 20px;
+  }
+
+  .comms__content :is(h1, h2, h3, h4) {
+    font-size: 26px;
+  }
+
+  .comms__updated {
+    font-size: 14px;
+  }
+}
+
 @media (max-width: 1280px) {
   .recent-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -368,6 +655,50 @@ a {
 
   .launcher__comms {
     padding: 32px 24px;
+  }
+
+  .hero-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero-row__greet,
+  .hero-row__weather {
+    flex: none;
+  }
+
+  .weather {
+    --icon: 52px;
+    --temp: 36px;
+    --sum-title: 17px;
+    --sum-text: 13px;
+    --pad: 14px;
+    --summary-display: block;
+  }
+
+  .weather__parts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .weather-part {
+    padding: 10px 12px;
+  }
+
+  .weather-part__time {
+    font-size: 13px;
+  }
+
+  .weather-part__temp {
+    font-size: 20px;
+  }
+
+  .weather-part__rain {
+    font-size: 12px;
+  }
+
+  .weather-part .weather__icon {
+    width: 30px;
+    height: 30px;
   }
 }
 

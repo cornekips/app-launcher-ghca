@@ -26,7 +26,8 @@
     },
     "scripts": {
         "migrate": "php bin/migrate.php",
-        "create-admin": "php bin/create-admin.php"
+        "create-admin": "php bin/create-admin.php",
+        "test": "php tests/weather_test.php"
     },
     "config": {
         "optimize-autoloader": true,

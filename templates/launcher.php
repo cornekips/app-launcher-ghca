@@ -1,6 +1,7 @@
 <?php
 /** @var array $apps */
 /** @var array $communication */
+/** @var array|null $weather */
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -26,8 +27,17 @@
             <?php endif; ?>
         </header>
 
-        <h1 class="launcher__title" id="greeting">Welcome</h1>
-        <p class="launcher__subtitle" id="greeting-sub">Select an application to get started.</p>
+        <div class="hero-row">
+            <div class="hero-row__greet">
+                <h1 class="launcher__title" id="greeting">Welcome</h1>
+                <p class="launcher__subtitle" id="greeting-sub">Select an application to get started.</p>
+            </div>
+            <?php if (!empty($weather)): ?>
+                <div class="hero-row__weather">
+                    <?php include __DIR__ . '/partials/weather-banner.php'; ?>
+                </div>
+            <?php endif; ?>
+        </div>
 
         <section class="launcher__section" id="recent" aria-labelledby="recent-heading" hidden>
             <h2 class="section-title" id="recent-heading">Recently used</h2>

@@ -90,6 +90,37 @@ Everything else can remain read-only for the web server user.
   `/vendor/...` all return 404/403 (they should be unreachable — this
   verifies the document root is correctly set to `public/`).
 
+## Weather banner (Parramatta)
+
+The greeting row can show a forecast banner for Parramatta: 6am to 6pm today, and
+tomorrow's 6am to 6pm from 6pm Sydney time. It is controlled by two settings in the
+server `.env` (see `.env.example`):
+
+| Setting | Values |
+| --- | --- |
+| `WEATHER_PROVIDER` | `off` (default: no banner), `sample` (made-up figures, labelled "Sample data, not a real forecast" under the banner) |
+| `WEATHER_TIMEZONE` | Defaults to `Australia/Sydney`. Decides when "today" ends |
+
+**No real forecast provider is connected yet**, so leave `WEATHER_PROVIDER=off` in
+production unless you want to show the sample banner. A provider is a class that
+implements `Ghca\Platforms\Weather\WeatherProvider` (13 hourly points from 6am to 6pm,
+plus the attribution text) and is registered in `Weather::provider()`; the page,
+styles and tests do not need to change.
+
+Notes from reading the providers' terms (29 Nov 2026) before choosing one:
+
+- Open-Meteo's free API is for non-commercial use only
+  ([terms](https://open-meteo.com/en/terms)); commercial use needs a paid plan
+  ([pricing](https://open-meteo.com/en/pricing)). Its data needs a visible link such as
+  "Weather data by Open-Meteo.com" ([licence](https://open-meteo.com/en/licence)); the
+  provider's `note()` can carry that link.
+- The Bureau of Meteorology's website refuses automated access; its options are anonymous
+  FTP (under its copyright terms) or a paid Registered User service.
+- Browsers cannot call a weather service directly (the site's Content-Security-Policy
+  blocks it), so a real provider must be fetched on the server and cached.
+
+Run the tests with `composer test` (or `php tests/weather_test.php`; no dependencies needed).
+
 ## Ongoing maintenance
 
 - **Updates**: `git pull` (or re-upload), then `composer install --no-dev
