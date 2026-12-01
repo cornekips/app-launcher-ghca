@@ -11,6 +11,7 @@ declare(strict_types=1);
  */
 
 use Ghca\Platforms\Weather\CachedWeatherProvider;
+use Ghca\Platforms\Weather\CheckReport;
 use Ghca\Platforms\Weather\Forecast;
 use Ghca\Platforms\Weather\HttpFetcher;
 use Ghca\Platforms\Weather\OpenMeteoProvider;
@@ -332,6 +333,35 @@ $cfgFresh = ['provider' => 'openmeteo', 'timezone' => 'Australia/Sydney', 'cache
 $check(Weather::forLauncher($cfgFresh, $at('2026-12-01 10:00', $sydney), static fn (string $u): ?string => null) === null, 'openmeteo: service failure with nothing cached hides the banner');
 $m = Weather::forLauncher($cfgOm, $at('2026-12-01 19:00', $sydney), static fn (string $u): ?string => $omBody('2026-12-02'));
 $check($m !== null && $m['when'] === 'Tomorrow' && $m['date'] === 'Wed 2 Dec', 'openmeteo: after 6pm Sydney time it asks for and shows tomorrow');
+
+// =================================================================================
+// bin/weather-check.php report: Plesk's dialog cuts output after ~500 characters
+// =================================================================================
+$facts = ['php' => '8.4.28', 'curl' => true, 'fopen' => true, 'provider' => 'off',
+          'cache' => 'will be created', 'day' => 'Wed 2 Dec (today)'];
+$headOf = static fn (string $text): string => substr($text, 0, (int) strpos($text, 'Hourly'));
+
+[$text, $ok] = CheckReport::build($facts, $points(18), null);
+$check($ok === true && strpos($text, "RESULT: OK, live forecast received (13 hours)\n") === 0, 'report: verdict is the first line (success)');
+$check(strpos($text, 'Wed 2 Dec (today): 18 to 30 C, rain up to 10%') !== false, 'report: one-line summary of the day');
+$check(strlen($headOf($text)) < CheckReport::HEAD_LIMIT, 'report: everything before the hourly list fits well inside the dialog (' . strlen($headOf($text)) . ' chars)');
+$check(strpos($text, '6am  18 C') !== false && strpos($text, '12pm  24 C') !== false && strpos($text, '6pm  30 C') !== false, 'report: hourly list uses am/pm labels, 6am to 6pm');
+$check(substr_count($text, "\n") === 19, 'report: six summary lines plus all 13 hours');
+$check(strpos($text, 'Provider setting: off (set openmeteo to show it)') !== false, 'report: tells you how to switch it on');
+[$textOn] = CheckReport::build(['provider' => 'openmeteo'] + $facts, $points(18), null);
+$check(strpos($textOn, 'Provider setting: openmeteo' . "\n") !== false, 'report: no hint once openmeteo is set');
+
+[$text, $ok] = CheckReport::build($facts, null, 'HTTP 503');
+$check($ok === false && strpos($text, "RESULT: FAILED, no usable forecast\nReason: HTTP 503\n") === 0, 'report: verdict and reason come first (failure)');
+$check(strlen($text) < CheckReport::HEAD_LIMIT, 'report: the whole failure report fits well inside the dialog (' . strlen($text) . ' chars)');
+[$text] = CheckReport::build($facts, null, str_repeat('x', 500));
+$check(strlen($text) < CheckReport::HEAD_LIMIT && strpos($text, '…') !== false, 'report: a very long reason is cut short');
+[$text] = CheckReport::build($facts, null, null);
+$check(strpos($text, 'Reason: unknown') !== false, 'report: missing reason is shown as unknown');
+
+// The fetcher remembers why a request failed, and clears it on the next call
+HttpFetcher::$lastError = 'stale';
+$check(HttpFetcher::get('http://example.com/') === null && HttpFetcher::$lastError === 'not an https address', 'fetcher: reason recorded for a refused address');
 
 echo $failures === 0 ? "OK: {$checks} checks passed\n" : "{$failures} of {$checks} checks FAILED\n";
 exit($failures === 0 ? 0 : 1);

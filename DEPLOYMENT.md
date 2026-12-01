@@ -106,8 +106,11 @@ server `.env` (see `.env.example`):
 1. **Check the server can fetch it first.** In Plesk, apps.ghca.com.au, **Scheduled
    Tasks > Add Task > Run a PHP script**, script path
    `/var/www/vhosts/apps.ghca.com.au/httpdocs/bin/weather-check.php`, PHP 8.4, then
-   **Run Now** (no schedule needed). It prints the 6am to 6pm hours it received and ends
-   with `OK`, or with `FAILED` and the likely cause. It does not change anything.
+   **Run Now** (no schedule needed, and it should not be scheduled: each run makes a real
+   request to Open-Meteo). The first line of the output is `RESULT: OK` (followed by the day's
+   range and the hour-by-hour list) or `RESULT: FAILED` with the reason, for example
+   `HTTP 503`. The output is kept short because Plesk's dialog cuts long output. It does not
+   change anything.
 2. Add `WEATHER_PROVIDER=openmeteo` to the server `.env` (and `WEATHER_TIMEZONE=Australia/Sydney`).
 3. Reload the launcher. The banner shows with the link "Weather data by Open-Meteo.com" under it.
 

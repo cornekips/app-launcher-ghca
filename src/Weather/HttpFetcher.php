@@ -13,9 +13,15 @@ final class HttpFetcher
 {
     private const USER_AGENT = 'GHCA-App-Launcher/1.0';
 
+    /** Short reason the most recent get() returned null (for diagnostics such as bin/weather-check.php). */
+    public static ?string $lastError = null;
+
     public static function get(string $url, int $connectTimeout = 2, int $timeout = 4): ?string
     {
+        self::$lastError = null;
+
         if (strncmp($url, 'https://', 8) !== 0) {
+            self::$lastError = 'not an https address';
             return null;
         }
 
@@ -35,7 +41,9 @@ final class HttpFetcher
             $body = curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             if ($body === false || $status !== 200) {
-                error_log('[GHCA] Weather request failed: HTTP ' . $status . ($body === false ? ' (' . curl_error($ch) . ')' : ''));
+                $reason = $body === false ? curl_error($ch) : '';
+                self::$lastError = $status > 0 ? 'HTTP ' . $status : ($reason !== '' ? $reason : 'no reply');
+                error_log('[GHCA] Weather request failed: HTTP ' . $status . ($reason !== '' ? ' (' . $reason . ')' : ''));
                 return null;
             }
 
@@ -43,6 +51,7 @@ final class HttpFetcher
         }
 
         if (!ini_get('allow_url_fopen')) {
+            self::$lastError = 'no curl extension and allow_url_fopen is off';
             error_log('[GHCA] Weather request not possible: neither the curl extension nor allow_url_fopen is available.');
             return null;
         }
@@ -62,6 +71,7 @@ final class HttpFetcher
             }
         }
         if ($body === false || $status !== 200) {
+            self::$lastError = $status > 0 ? 'HTTP ' . $status : 'no reply';
             error_log('[GHCA] Weather request failed: HTTP ' . $status);
             return null;
         }
