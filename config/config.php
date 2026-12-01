@@ -58,8 +58,10 @@ return [
     ],
     'weather' => [
         // off (default) hides the banner. sample shows clearly-labelled made-up figures.
+        // openmeteo shows a real forecast from Open-Meteo's free (non-commercial) API.
         'provider' => strtolower((string) $get('WEATHER_PROVIDER', 'off')),
         'timezone' => $get('WEATHER_TIMEZONE', 'Australia/Sydney'),
+        'cache_dir' => $rootPath . '/storage/cache/weather',
     ],
     'login' => [
         'max_attempts' => (int) $get('LOGIN_MAX_ATTEMPTS', 5),
