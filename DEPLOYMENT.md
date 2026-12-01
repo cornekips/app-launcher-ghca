@@ -98,43 +98,47 @@ server `.env` (see `.env.example`):
 
 | Setting | Values |
 | --- | --- |
-| `WEATHER_PROVIDER` | `off` (default: no banner), `sample` (made-up figures, labelled "Sample data, not a real forecast" under the banner) |
+| `WEATHER_PROVIDER` | `off` (default: no banner), `sample` (made-up figures, labelled "Sample data, not a real forecast"), `openmeteo` (real forecast from Open-Meteo's free API) |
 | `WEATHER_TIMEZONE` | Defaults to `Australia/Sydney`. Decides when "today" ends |
 
-**No real forecast provider is connected yet**, so leave `WEATHER_PROVIDER=off` in
-production unless you want to show the sample banner. A provider is a class that
-implements `Ghca\Platforms\Weather\WeatherProvider` (13 hourly points from 6am to 6pm,
-plus the attribution text) and is registered in `Weather::provider()`; the page,
-styles and tests do not need to change.
+### Showing the real forecast (`openmeteo`)
 
-Notes from reading the providers' terms (29 Nov 2026) before choosing one:
+1. **Check the server can fetch it first.** In Plesk, apps.ghca.com.au, **Scheduled
+   Tasks > Add Task > Run a PHP script**, script path
+   `/var/www/vhosts/apps.ghca.com.au/httpdocs/bin/weather-check.php`, PHP 8.4, then
+   **Run Now** (no schedule needed). It prints the 6am to 6pm hours it received and ends
+   with `OK`, or with `FAILED` and the likely cause. It does not change anything.
+2. Add `WEATHER_PROVIDER=openmeteo` to the server `.env` (and `WEATHER_TIMEZONE=Australia/Sydney`).
+3. Reload the launcher. The banner shows with the link "Weather data by Open-Meteo.com" under it.
 
-- Open-Meteo's free API is for non-commercial use only
-  ([terms](https://open-meteo.com/en/terms)); commercial use needs a paid plan
-  ([pricing](https://open-meteo.com/en/pricing)). Its data needs a visible link such as
-  "Weather data by Open-Meteo.com" ([licence](https://open-meteo.com/en/licence)); the
-  provider's `note()` can carry that link.
-- The Bureau of Meteorology's website refuses automated access; its options are anonymous
-  FTP (under its copyright terms) or a paid Registered User service.
-- Browsers cannot call a weather service directly (the site's Content-Security-Policy
-  blocks it), so a real provider must be fetched on the server and cached.
+How it behaves:
+
+- **No account or API key.** The server asks `api.open-meteo.com` over HTTPS; the server needs
+  outbound HTTPS to that address. The request sends only Parramatta's coordinates, never anything
+  about visitors.
+- **Cached** in `storage/cache/weather/` (git-ignored): a forecast is reused for 30 minutes, so
+  the service is called at most a few dozen times a day however many people open the launcher
+  (the free limit is 10,000 a day).
+- **If the service is down or busy** (it answers 503 when overloaded), the last good forecast is
+  still shown for up to 6 hours, and the service is not asked again for 5 minutes. After 6 hours
+  with no good forecast, the banner is hidden. If the cache folder is not writable, the banner is
+  hidden (and logged) rather than calling the service on every page view.
+- **The attribution link is required** by the data licence (CC BY 4.0,
+  [licence](https://open-meteo.com/en/licence)); do not remove it.
+- **Non-commercial use only.** Open-Meteo's free API may only be used for non-commercial purposes
+  ([terms](https://open-meteo.com/en/terms)). This launcher is an internal staff tool and GHCA
+  earns no money from it (stated by the project owner on 1 Dec 2026; Open-Meteo has not been asked
+  to confirm). If that changes, or Open-Meteo says otherwise, switch to a paid plan
+  ([pricing](https://open-meteo.com/en/pricing)) or another provider.
+
+Another provider is a class implementing `Ghca\Platforms\Weather\WeatherProvider` (13 hourly
+points from 6am to 6pm, plus the attribution text), registered in `Weather::provider()`; the page,
+styles and tests do not need to change. For reference, the Bureau of Meteorology's website refuses
+automated access; its options are anonymous FTP (under its copyright terms) or a paid Registered
+User service. Browsers cannot call a weather service directly (the site's Content-Security-Policy
+blocks it), which is why the server fetches and caches it.
 
 Run the tests with `composer test` (or `php tests/weather_test.php`; no dependencies needed).
-
-## Ongoing maintenance
-
-- **Updates**: `git pull` (or re-upload), then `composer install --no-dev
-  --optimize-autoloader`, then `php bin/migrate.php` if new migration files
-  were added.
-- **Backups**: back up the database (Plesk's built-in DB backup) and
-  `public/assets/uploads/` regularly; `.env` should be backed up securely
-  and separately (it contains credentials).
-- **Dependency updates**: periodically run `composer outdated` and `composer
-  update` in a staging environment, then redeploy — this closes the loop on
-  upstream security patches for the small dependency set (phpdotenv,
-  HTMLPurifier, otphp, bacon-qr-code).
-- **Log rotation**: `storage/logs/app.log` grows over time; configure
-  logrotate or rotate manually per your retention policy (see SECURITY.md).
 
 ## Automated deployment from GitHub Releases
 
