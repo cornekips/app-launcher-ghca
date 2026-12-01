@@ -126,6 +126,9 @@ How it behaves:
   still shown for up to 6 hours, and the service is not asked again for 5 minutes. After 6 hours
   with no good forecast, the banner is hidden. If the cache folder is not writable, the banner is
   hidden (and logged) rather than calling the service on every page view.
+- **Treated as untrusted.** Only numbers are read from the reply and shown with fixed words
+  and icons; oversized, odd or absurd replies are refused and the banner hides itself. See
+  "Third-party weather data" in `SECURITY.md`.
 - **The attribution link is required** by the data licence (CC BY 4.0,
   [licence](https://open-meteo.com/en/licence)); do not remove it.
 - **Non-commercial use only.** Open-Meteo's free API may only be used for non-commercial purposes

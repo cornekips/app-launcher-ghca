@@ -91,6 +91,35 @@ expects of internal tooling.
 - No inline `<script>`/`onclick=` handlers anywhere in the codebase — all
   JS ships as separate same-origin files, compatible with the strict CSP.
 
+### Third-party weather data (optional banner)
+The launcher can show a Parramatta forecast from Open-Meteo (`WEATHER_PROVIDER=openmeteo`;
+off by default). It is fetched by the server, never by visitors' browsers, and is treated as
+untrusted input, so a faulty or compromised service cannot put content on the page:
+
+- **Nothing the service sends reaches the page as text or markup.** Only numbers are read (the
+  hour, temperature, chance of rain and a weather code), each as a real JSON number, rounded
+  to whole numbers, and shown with fixed words and icons from the app's own lists. Everything
+  else in the reply is ignored, and the page output is escaped as well.
+- **Strict checks.** A reply with anything unusual gives no forecast and the banner hides
+  itself: wrong types, non-finite or absurd numbers (temperature outside -20 to 60 C, rain
+  chance outside 0 to 100), more than 200 hourly entries, deeply nested data, or odd time
+  values.
+- **Resource limits.** HTTPS only with certificate checks always on; redirects are not
+  followed; replies are cut off at 256 KB (a real one is about 4 KB) so a huge or endless reply
+  cannot use up the server's memory; short timeouts (2 s to connect, 4 s in total); a forecast
+  is reused for 30 minutes; after a failure the service is not asked again for 5 minutes.
+- **Cache.** Only the validated whole numbers and icon words are stored. On reading, a cache file
+  that is too big, or whose contents fail the same checks, is ignored.
+- **Nothing private is sent.** The request holds only Parramatta's coordinates and a generic
+  user-agent name: no cookies, credentials or visitor information.
+- **The browser never contacts the weather service.** The Content-Security-Policy would block
+  it. The only link to Open-Meteo is the attribution link its licence requires (it opens in a
+  new tab with `rel="noopener noreferrer"`); like any external link, visitors who click it
+  depend on that website's own security.
+- **Known limit:** plausible but wrong figures (for example 25 degrees when it is 20) cannot be
+  detected without a second source, so a compromised service could show wrong numbers.
+- `tests/weather_test.php` includes a deliberately hostile fake service and hostile replies.
+
 ### Auditability
 - Every authentication event (login success/failure/lockout, 2FA
   enrollment/failure, logout, password change, 2FA reset) and every

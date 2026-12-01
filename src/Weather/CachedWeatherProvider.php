@@ -19,6 +19,8 @@ use DateTimeImmutable;
  */
 final class CachedWeatherProvider implements WeatherProvider
 {
+    private const MAX_FILE_BYTES = 65536;
+
     /** @var callable():int */
     private $clock;
 
@@ -45,6 +47,9 @@ final class CachedWeatherProvider implements WeatherProvider
         $entry = $this->read($file);
 
         $points = $entry['points'] ?? null;
+        if (!Forecast::validPoints($points)) {
+            $points = null;   // damaged or tampered cache data is ignored, never shown
+        }
         $fetchedAt = (int) ($entry['fetched_at'] ?? 0);
         $failedAt = (int) ($entry['failed_at'] ?? 0);
 
@@ -100,8 +105,9 @@ final class CachedWeatherProvider implements WeatherProvider
     /** @return array<string,mixed> */
     private function read(string $file): array
     {
-        $raw = @file_get_contents($file);
-        $data = $raw === false ? null : json_decode($raw, true);
+        // A real cache file is about 1 KB; ignore anything bigger rather than load it.
+        $raw = @file_get_contents($file, false, null, 0, self::MAX_FILE_BYTES + 1);
+        $data = ($raw === false || strlen($raw) > self::MAX_FILE_BYTES) ? null : json_decode($raw, true, 8);
 
         return is_array($data) ? $data : [];
     }
