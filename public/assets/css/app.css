@@ -657,14 +657,14 @@ a {
     padding: 32px 24px;
   }
 
+  /* A plain block rather than a column flexbox: a container-query box (the banner's wrapper)
+     inside a column flexbox is measured about 60px too tall, leaving a gap under the banner. */
   .hero-row {
-    flex-direction: column;
-    align-items: stretch;
+    display: block;
   }
 
-  .hero-row__greet,
   .hero-row__weather {
-    flex: none;
+    margin-top: 18px;
   }
 
   .weather {

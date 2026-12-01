@@ -33,18 +33,35 @@ final class Forecast
     }
 
     /**
+     * True only for exactly 13 points that are whole numbers in a plausible range with icons from
+     * our own list. Used for every provider and for data read back from the cache, so nothing else
+     * can ever reach the page.
+     */
+    public static function validPoints(mixed $points): bool
+    {
+        if (!is_array($points) || count($points) !== 13 || !array_is_list($points)) {
+            return false;
+        }
+        foreach ($points as $p) {
+            if (!is_array($p) || !isset($p['temp'], $p['rain'], $p['icon'])
+                || !is_int($p['temp']) || $p['temp'] < -20 || $p['temp'] > 60
+                || !is_int($p['rain']) || $p['rain'] < 0 || $p['rain'] > 100
+                || !is_string($p['icon']) || !in_array($p['icon'], self::ICONS, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @param list<array{temp:int,rain:int,icon:string}> $points
      * @return array<string,mixed>|null null when the points are not usable
      */
     public static function build(array $points, DateTimeImmutable $day, bool $isToday, string $place): ?array
     {
-        if (count($points) !== 13) {
+        if (!self::validPoints($points)) {
             return null;
-        }
-        foreach ($points as $p) {
-            if (!isset($p['temp'], $p['rain'], $p['icon']) || !in_array($p['icon'], self::ICONS, true)) {
-                return null;
-            }
         }
 
         $temps = array_column($points, 'temp');

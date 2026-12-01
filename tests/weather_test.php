@@ -195,8 +195,8 @@ $tweaked = $om->parse($omBody('2026-12-01', static function (array $d): array {
     $d['hourly']['temperature_2m'][$base + 6] = 23.6;
     $d['hourly']['temperature_2m'][$base + 7] = 22.4;
     $d['hourly']['temperature_2m'][$base + 8] = -1.6;
-    $d['hourly']['precipitation_probability'][$base + 6] = 120;
-    $d['hourly']['precipitation_probability'][$base + 7] = -5;
+    $d['hourly']['precipitation_probability'][$base + 6] = 99.6;
+    $d['hourly']['precipitation_probability'][$base + 7] = 0.4;
     $d['hourly']['precipitation_probability'][$base + 8] = null;
     foreach ([9 => 1, 10 => 2, 11 => 3, 12 => 45, 13 => 61, 14 => 80, 15 => 95, 16 => 999, 17 => 71, 18 => 53] as $hour => $c) {
         $d['hourly']['weather_code'][$base + $hour] = $c;
@@ -205,7 +205,10 @@ $tweaked = $om->parse($omBody('2026-12-01', static function (array $d): array {
     return $d;
 }), $dayOf('2026-12-01'));
 $check($tweaked[0]['temp'] === 24 && $tweaked[1]['temp'] === 22 && $tweaked[2]['temp'] === -2, 'temperatures are rounded');
-$check($tweaked[0]['rain'] === 100 && $tweaked[1]['rain'] === 0 && $tweaked[2]['rain'] === 0, 'rain chance is clamped to 0-100, missing counts as 0');
+$check($tweaked[0]['rain'] === 100 && $tweaked[1]['rain'] === 0 && $tweaked[2]['rain'] === 0, 'rain chance is rounded, a missing value counts as 0');
+foreach ([120, -5, 'high', '50', [50], true] as $badRain) {
+    $check($om->parse($omBody('2026-12-01', static function (array $d) use ($badRain): array { $d['hourly']['precipitation_probability'][24 + 9] = $badRain; return $d; }), $dayOf('2026-12-01')) === null, 'absurd rain chance gives no forecast: ' . json_encode($badRain));
+}
 $check(array_column(array_slice($tweaked, 3), 'icon') === ['sun', 'part', 'cloud', 'cloud', 'rain', 'rain', 'rain', 'cloud', 'rain', 'rain'], 'weather codes map to icons (unknown code falls back to cloud)');
 
 // Daylight saving changeover days (clocks forward on 4 Oct 2026, back on 5 Apr 2026)
@@ -238,6 +241,129 @@ $omFake = new OpenMeteoProvider(static function (string $u) use (&$seen, $omBody
 $check($omFake->hourly($dayOf('2026-12-01')) !== null && count($seen) === 1, 'hourly() makes one request and parses it');
 $check((new OpenMeteoProvider(static fn (string $u): ?string => null))->hourly($dayOf('2026-12-01')) === null, 'failed request gives no forecast');
 $check($om->note() === ['text' => 'Weather data by Open-Meteo.com', 'url' => 'https://open-meteo.com/'], 'attribution link is provided');
+
+// =================================================================================
+// A compromised or hostile service: nothing it sends can reach the page, and odd replies are refused
+// =================================================================================
+
+// Infinite numbers (a JSON literal such as 1e999 decodes to INF) are refused in every numeric field
+foreach (['temperature_2m' => 24 + 10, 'precipitation_probability' => 24 + 9, 'weather_code' => 24 + 11] as $field => $idx) {
+    foreach (['1e999', '-1e999'] as $literal) {
+        $raw = str_replace('"INFPLACEHOLDER"', $literal, $omBody('2026-12-01', static function (array $d) use ($field, $idx): array {
+            $d['hourly'][$field][$idx] = 'INFPLACEHOLDER';
+            return $d;
+        }));
+        $check(strpos($raw, $literal) !== false && $om->parse($raw, $dayOf('2026-12-01')) === null, "infinite number in {$field} gives no forecast ({$literal})");
+    }
+}
+// Absurd or wrongly typed temperatures and weather codes
+foreach ([9999, -9999, 61, -21, 'warm', '23', [23], null, true] as $badTemp) {
+    $check($om->parse($omBody('2026-12-01', static function (array $d) use ($badTemp): array { $d['hourly']['temperature_2m'][24 + 10] = $badTemp; return $d; }), $dayOf('2026-12-01')) === null, 'absurd temperature gives no forecast: ' . json_encode($badTemp));
+}
+foreach (['sun', [1], null, true, '3'] as $badCode) {
+    $check($om->parse($omBody('2026-12-01', static function (array $d) use ($badCode): array { $d['hourly']['weather_code'][24 + 11] = $badCode; return $d; }), $dayOf('2026-12-01')) === null, 'wrongly typed weather code gives no forecast: ' . json_encode($badCode));
+}
+$extreme = $om->parse($omBody('2026-12-01', static function (array $d): array { $d['hourly']['temperature_2m'][24 + 10] = 47.3; $d['hourly']['temperature_2m'][24 + 11] = -3.0; return $d; }), $dayOf('2026-12-01'));
+$check($extreme !== null && $extreme[4]['temp'] === 47 && $extreme[5]['temp'] === -3, 'genuinely extreme but possible temperatures are still accepted');
+
+// Text and markup in every other field never reaches the result or the page
+$evil = '<img src=x onerror=alert(1)><script>alert(document.cookie)</script>';
+$hostile = $omBody('2026-12-01', static function (array $d) use ($evil): array {
+    $d['hourly_units'] = ['temperature_2m' => $evil, 'time' => $evil];
+    $d['timezone'] = $evil;
+    $d['latitude'] = $evil;
+    $d['reason'] = $evil;
+    $d['constructor'] = $evil;
+    $d['__proto__'] = ['polluted' => true];
+    $d['hourly']['extra_field'] = array_fill(0, 72, $evil);
+    $d['hourly']['weather_code_text'] = array_fill(0, 72, $evil);
+    return $d;
+});
+$ptsHostile = $om->parse($hostile, $dayOf('2026-12-01'));
+$check($ptsHostile !== null && count($ptsHostile) === 13, 'unexpected extra fields are ignored and the forecast still parses');
+$encodedHostile = (string) json_encode($ptsHostile);
+$check(strpos($encodedHostile, '<') === false && stripos($encodedHostile, 'script') === false && stripos($encodedHostile, 'onerror') === false, 'no text from the reply appears in the parsed result');
+$onlySafeShapes = $ptsHostile !== null && Forecast::validPoints($ptsHostile) && array_reduce($ptsHostile, static fn (bool $c, array $p): bool => $c && array_keys($p) === ['temp', 'rain', 'icon'], true);
+$check($onlySafeShapes, 'every point is two whole numbers and one icon word from our own list');
+
+$cfgHostile = ['provider' => 'openmeteo', 'timezone' => 'Australia/Sydney', 'cache_dir' => sys_get_temp_dir() . '/ghca-weather-hostile-' . bin2hex(random_bytes(4))];
+register_shutdown_function(static function () use ($cfgHostile): void {
+    foreach (glob($cfgHostile['cache_dir'] . '/*') ?: [] as $f) { @unlink($f); }
+    @rmdir($cfgHostile['cache_dir']);
+});
+$mHostile = Weather::forLauncher($cfgHostile, $at('2026-12-01 10:00', $sydney), static fn (string $u): ?string => $hostile);
+$check($mHostile !== null, 'a reply full of hostile text still gives a banner (numbers only)');
+$weather = $mHostile;
+ob_start();
+include dirname(__DIR__) . '/templates/partials/weather-banner.php';
+$htmlHostile = (string) ob_get_clean();
+$check(strpos($htmlHostile, 'onerror') === false && stripos($htmlHostile, '<script') === false && strpos($htmlHostile, 'alert(') === false && strpos($htmlHostile, 'document.cookie') === false, 'the page markup contains nothing the service sent');
+$check(strpos($htmlHostile, 'href="https://open-meteo.com/"') !== false, 'the only link on the banner is our own attribution link');
+$check(substr_count($htmlHostile, '<a ') === 1 && stripos($htmlHostile, '<img') === false && stripos($htmlHostile, '<iframe') === false && stripos($htmlHostile, '<script') === false && stripos($htmlHostile, 'src=') === false, 'no images, frames, scripts or other links in the banner (one attribution link only)');
+$check(preg_match_all('/href="([^"]*)"/', $htmlHostile, $hrefs) > 0 && count(array_filter($hrefs[1], static fn (string $h): bool => $h[0] !== '#')) === 1, 'every other reference is an internal icon reference (#...)');
+
+// Size and shape limits
+$check($om->parse($omBody('2026-12-01', static function (array $d): array { $d['hourly']['time'] = array_pad($d['hourly']['time'], 201, 0); return $d; }), $dayOf('2026-12-01')) === null, 'more than 200 hourly entries is refused');
+$check($om->parse($omBody('2026-12-01', static function (array $d): array { $d['hourly']['precipitation_probability'] = array_fill(0, 5000, 1); return $d; }), $dayOf('2026-12-01')) === null, 'thousands of rain entries are refused');
+$deep = json_decode($omBody('2026-12-01'), true);
+$deep['x'] = [[[[[[[[[[[1]]]]]]]]]]];
+$check($om->parse((string) json_encode($deep), $dayOf('2026-12-01')) === null, 'deeply nested data is refused');
+foreach (['', '[]', 'null', '123', '"text"', '{"hourly":"x"}', '{"hourly":[]}', '{"hourly":{"time":"x","temperature_2m":[],"weather_code":[]}}', str_repeat('[', 100000)] as $junk) {
+    $check($om->parse($junk, $dayOf('2026-12-01')) === null, 'junk reply gives no forecast: ' . substr($junk, 0, 20));
+}
+
+// Hostile or odd time values are skipped, never interpreted (no "tomorrow", "+1 day", huge numbers...)
+$weirdTimes = ['+1 day', 'tomorrow', 'now', '2026-12-01 10:00', '<script>', '2026-12-01T10:00; DROP TABLE', str_repeat('2026-12-01T10:00', 50), PHP_INT_MAX, -1, 0, 1.5e10, null, true, [1]];
+$check($om->parse($omBody('2026-12-01', static function (array $d) use ($weirdTimes): array { $d['hourly']['time'] = array_fill(0, 72, $weirdTimes[0]); return $d; }), $dayOf('2026-12-01')) === null, 'a reply with only odd time text gives no forecast');
+$mixedOk = true;
+foreach ($weirdTimes as $weird) {
+    $p = $om->parse($omBody('2026-12-01', static function (array $d) use ($weird): array {
+        $d['hourly']['time'][] = $weird;                      // extra entry after the valid ones
+        $d['hourly']['temperature_2m'][] = 1e9;
+        $d['hourly']['weather_code'][] = 'x';
+        return $d;
+    }), $dayOf('2026-12-01'));
+    $mixedOk = $mixedOk && $p !== null && count($p) === 13;
+}
+$check($mixedOk, 'an extra entry with an odd time is skipped without affecting the real hours');
+
+// The fetcher against a local fake service that misbehaves (skipped if a local server cannot be started)
+$fakePort = 0;
+$fakeProc = null;
+$probe = @stream_socket_server('tcp://127.0.0.1:0', $errno, $errstr);
+if ($probe !== false) {
+    $fakePort = (int) substr((string) strrchr((string) stream_socket_get_name($probe, false), ':'), 1);
+    fclose($probe);
+    $fakeProc = @proc_open([PHP_BINARY, '-S', '127.0.0.1:' . $fakePort, __DIR__ . '/fixtures/fake_weather_server.php'],
+        [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, array_merge(getenv() ?: [], ['PHP_CLI_SERVER_WORKERS' => '4']));
+    register_shutdown_function(static function () use (&$fakeProc): void {
+        if (is_resource($fakeProc)) { @proc_terminate($fakeProc); }
+    });
+    for ($i = 0; $i < 60; $i++) {
+        $c = @fsockopen('127.0.0.1', $fakePort, $e1, $e2, 0.1);
+        if ($c) { fclose($c); break; }
+        usleep(100000);
+    }
+}
+if ($fakeProc !== null && is_resource($fakeProc) && @fsockopen('127.0.0.1', $fakePort, $e1, $e2, 0.5)) {
+    $base = 'http://127.0.0.1:' . $fakePort;
+    $get = static fn (string $p, int $timeout = 3): ?string => HttpFetcher::get($base . $p, 2, $timeout, HttpFetcher::MAX_BYTES, 'http');
+    $check($get('/ok') === '{"hourly":{}}', 'fake service: a normal small reply is accepted');
+    $before = memory_get_peak_usage();
+    $t0 = microtime(true);
+    $check($get('/big') === null && HttpFetcher::$lastError === 'reply too large', 'fake service: a 5 MB reply is refused');
+    $check(memory_get_peak_usage() - $before < 1048576, 'fake service: refusing the 5 MB reply used under 1 MB of memory');
+    $t0 = microtime(true);
+    $check($get('/endless') === null && HttpFetcher::$lastError === 'reply too large' && microtime(true) - $t0 < 3.0, 'fake service: an endless reply is cut off quickly');
+    $check($get('/redirect') === null && HttpFetcher::$lastError === 'HTTP 302', 'fake service: redirects are not followed');
+    $check($get('/error') === null && HttpFetcher::$lastError === 'HTTP 503', 'fake service: HTTP 503 gives no forecast and the reason is recorded');
+    $check($get('/missing') === null && HttpFetcher::$lastError === 'HTTP 404', 'fake service: HTTP 404 gives no forecast');
+    $t0 = microtime(true);
+    $check($get('/slow', 1) === null && microtime(true) - $t0 < 3.0, 'fake service: a slow reply is abandoned at the timeout');
+    $check(HttpFetcher::get($base . '/ok', 2, 3, 5, 'http') === null && HttpFetcher::$lastError === 'reply too large', 'fake service: the size limit is applied as given');
+} else {
+    fwrite(STDERR, "SKIP  local fake-service checks (could not start a local PHP server)\n");
+}
 
 // HttpFetcher refuses anything but https
 $check(HttpFetcher::get('http://example.com/') === null && HttpFetcher::get('file:///etc/passwd') === null && HttpFetcher::get('ftp://example.com/x') === null, 'fetcher only allows https URLs');
@@ -308,6 +434,33 @@ $c3 = new CachedWeatherProvider($stub, $tmpRoot . '/c', 1800, 21600, 300, static
 $check($c3->hourly($d1) === $points(5) && $stub->calls === 1, 'damaged cache file is ignored and rewritten');
 $check(is_array(json_decode((string) file_get_contents($tmpRoot . '/c/forecast-2026-12-01.json'), true)), 'cache file is valid JSON after the rewrite');
 $check(glob($tmpRoot . '/c/*.tmp') === [], 'no temporary files left behind');
+
+// tampered or oversized cache files are ignored, never shown
+$tamper = static function (string $dirName, mixed $pointsValue) use ($tmpRoot, $stub, $d1, &$clock): array {
+    @mkdir($tmpRoot . '/' . $dirName, 0750, true);
+    file_put_contents($tmpRoot . '/' . $dirName . '/forecast-2026-12-01.json', json_encode(['fetched_at' => $clock, 'failed_at' => 0, 'points' => $pointsValue]));
+    $stub->calls = 0;
+    $stub->result = array_map(static fn (int $i): array => ['temp' => 20 + $i, 'rain' => 10, 'icon' => 'sun'], range(0, 12));
+    $c = new CachedWeatherProvider($stub, $tmpRoot . '/' . $dirName, 1800, 21600, 300, static function () use (&$clock): int { return $clock; });
+
+    return [$c->hourly($d1), $stub->calls];
+};
+$evilPoints = array_map(static fn (int $i): array => ['temp' => 20, 'rain' => 10, 'icon' => '<script>alert(1)</script>'], range(0, 12));
+[$got, $calls] = $tamper('t1', $evilPoints);
+$check($calls === 1 && $got !== null && $got[0]['icon'] === 'sun', 'cache with a script in an icon is ignored and refetched');
+$floatPoints = array_map(static fn (int $i): array => ['temp' => 20.5, 'rain' => 10, 'icon' => 'sun'], range(0, 12));
+[$got, $calls] = $tamper('t2', $floatPoints);
+$check($calls === 1 && $got[0]['temp'] === 20, 'cache with non-whole temperatures is ignored and refetched');
+$absurdPoints = array_map(static fn (int $i): array => ['temp' => 9999, 'rain' => 10, 'icon' => 'sun'], range(0, 12));
+[$got, $calls] = $tamper('t3', $absurdPoints);
+$check($calls === 1 && $got[0]['temp'] === 20, 'cache with an absurd temperature is ignored and refetched');
+[$got, $calls] = $tamper('t4', 'not a list');
+$check($calls === 1, 'cache with the wrong shape is ignored and refetched');
+@mkdir($tmpRoot . '/t5', 0750, true);
+file_put_contents($tmpRoot . '/t5/forecast-2026-12-01.json', str_repeat('x', 100000));
+$stub->calls = 0;
+$c5 = new CachedWeatherProvider($stub, $tmpRoot . '/t5', 1800, 21600, 300, static function () use (&$clock): int { return $clock; });
+$check($c5->hourly($d1) !== null && $stub->calls === 1, 'an oversized cache file is ignored without being loaded');
 
 // unusable cache folder: no forecast and no request (so the service is never hit on every page view)
 file_put_contents($tmpRoot . '/afile', 'x');
