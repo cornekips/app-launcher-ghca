@@ -56,6 +56,11 @@ return [
     'upload' => [
         'max_bytes' => (int) $get('UPLOAD_MAX_BYTES', 2097152),
     ],
+    'weather' => [
+        // off (default) hides the banner. sample shows clearly-labelled made-up figures.
+        'provider' => strtolower((string) $get('WEATHER_PROVIDER', 'off')),
+        'timezone' => $get('WEATHER_TIMEZONE', 'Australia/Sydney'),
+    ],
     'login' => [
         'max_attempts' => (int) $get('LOGIN_MAX_ATTEMPTS', 5),
         'lockout_minutes' => (int) $get('LOGIN_LOCKOUT_MINUTES', 15),

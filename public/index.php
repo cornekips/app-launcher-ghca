@@ -59,8 +59,8 @@ try {
     $router = new Router();
 
     // ---- Public route ----
-    $router->get('/', function () use ($pdo): void {
-        (new LauncherController(new App($pdo), new Communication($pdo)))->index();
+    $router->get('/', function () use ($pdo, $config): void {
+        (new LauncherController(new App($pdo), new Communication($pdo), $config['weather']))->index();
     });
 
     // ---- Shared services ----
